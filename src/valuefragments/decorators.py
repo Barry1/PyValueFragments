@@ -689,6 +689,7 @@ def retry(
 ) -> _RetryDecorator: ...
 
 
+@moduleexport
 def retry(
     func: Callable[..., Any] | None = None,
     *,
