@@ -80,6 +80,21 @@ def test_humanreadable() -> None:
     assert format(HumanReadAble(123456789), "10.2f") == "    117.74 MiB"
 
 
+def test_thread_native_id_filter_sets_thread_native():
+    record = logging.LogRecord(
+        name="test",
+        level=logging.INFO,
+        pathname="",
+        lineno=0,
+        msg="hi",
+        args=(),
+        exc_info=None,
+    )
+    assert thread_native_id_filter(record) is True
+    assert getattr(record, "thread_native") == threading.get_native_id()
+    assert isinstance(getattr(record, "thread_native"), int)
+
+
 def test_getselectedhreflinks() -> None:
     assert "https://status.python.org/" in getselectedhreflinks(
         "https://python.org", "status"
