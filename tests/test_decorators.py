@@ -2,15 +2,19 @@
 """Test functions for decorators module."""
 
 __lazy_modules__: list[str] = ["time", "valuefragments.decorators"]
+import time
 from asyncio import run as asyncrun
 from asyncio import sleep as asyncsleep
 from logging import WARNING as logging_WARNING
 from time import monotonic
 from time import sleep as timesleep
-import time
 from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
+
 from valuefragments.decorators import memoize, retry
+
+
 def test_memoize() -> None:
     """Pytest routine - memoize for sleep of empty file."""
     memsleep = memoize(timesleep)
@@ -20,6 +24,8 @@ def test_memoize() -> None:
     start = time.monotonic()
     memsleep(1)
     assert time.monotonic() < 1 + start
+
+
 def test_ungueltige_parameter_werfen_value_error() -> None:
     """Prüft, dass ungültige Startwerte sofort beim Dekorieren abgefangen werden."""
     with pytest.raises(ValueError, match="max_versuche"):
@@ -27,24 +33,34 @@ def test_ungueltige_parameter_werfen_value_error() -> None:
 
     with pytest.raises(ValueError, match="wartezeit"):
         retry(wartezeit=-0.5)
+
+
 def test_funktions_metadaten_bleiben_erhalten() -> None:
     """Prüft, ob @wraps Name und Docstring der ursprünglichen Funktion bewahrt."""
+
     @retry
     def meine_funktion() -> None:
         """Mein Docstring."""
+
     assert meine_funktion.__name__ == "meine_funktion"
     assert meine_funktion.__doc__ == "Mein Docstring."
+
+
 def test_sync_erfolg_beim_ersten_versuch() -> None:
     """Bei sofortigem Erfolg darf weder wiederholt noch gewartet werden."""
     mock_arbeit = MagicMock(return_value="ok")
+
     @retry
     def aufgabe() -> str:
         return mock_arbeit()
+
     with patch("time.sleep") as mock_sleep:
         ergebnis = aufgabe()
     assert ergebnis == "ok"
     assert mock_arbeit.call_count == 1
     mock_sleep.assert_not_called()
+
+
 def test_sync_retry_bis_zum_erfolg() -> None:
     """Schlägt zweimal fehl und gelingt beim dritten Versuch."""
     mock_arbeit = MagicMock(
@@ -62,6 +78,8 @@ def test_sync_retry_bis_zum_erfolg() -> None:
     assert mock_arbeit.call_count == 3
     # Nach Versuch 1 und Versuch 2 wurde jeweils 0.5s gewartet
     assert mock_sleep.call_args_list == [((0.5,),), ((0.5,),)]
+
+
 def test_sync_alle_versuche_schlagen_fehl(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -98,6 +116,8 @@ def test_sync_ignoriert_nicht_konfigurierte_exceptions() -> None:
 
     assert mock_arbeit.call_count == 1
     mock_sleep.assert_not_called()
+
+
 def test_async_retry_ohne_klammern_bis_zum_erfolg() -> None:
     """Testet @retry ohne Klammern auf einer async-Funktion."""
     mock_arbeit = AsyncMock(side_effect=[RuntimeError("Fehler"), "async_ok"])
@@ -130,6 +150,8 @@ def test_async_alle_versuche_schlagen_fehl() -> None:
 
     assert mock_arbeit.call_count == 3
     assert mock_async_sleep.await_count == 2
+
+
 def test_exponentielle_wartezeiten_sync() -> None:
     """Prüft die Verdopplungsfolge: 1s -> 2s -> 4s -> 8s bei 5 Versuchen."""
     mock_arbeit = MagicMock(side_effect=OSError("Temporär"))
@@ -143,6 +165,8 @@ def test_exponentielle_wartezeiten_sync() -> None:
 
     übergebene_pausen = [call.args[0] for call in mock_sleep.call_args_list]
     assert übergebene_pausen == [1.0, 2.0, 4.0, 8.0]
+
+
 def test_exponentielle_wartezeiten_async() -> None:
     """Prüft die Verdopplungsfolge auch im asynchronen Pfad."""
     mock_arbeit = AsyncMock(side_effect=OSError("Temporär"))
