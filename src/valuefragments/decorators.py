@@ -42,18 +42,6 @@ from .valuetyping import (
 # Maybe different if async or not
 # https://stackoverflow.com/a/68746329/617339
 
-
-# @overload
-# def logdecorate(
-#    func: Callable[_fun_param_T, Awaitable[_FunCallResultT]]
-# ) -> Callable[_FunParamP, Awaitable[_FunCallResultT]]: ...
-#
-#
-# @overload
-# def logdecorate(
-#    func: Callable[_FunParamP, _FunCallResultT]
-# ) -> Callable[_FunParamP, _FunCallResultT]: ...
-
 # <https://stackoverflow.com/q/78206137>
 
 
@@ -78,44 +66,47 @@ def is_coroutine_function[T, **ParamP](
         and func.__code__.co_flags & 0x80 != 0
     )
 
-
 @moduleexport
 def logdecorate[T, **ParamP](
     func: Callable[ParamP, T] | Callable[ParamP, Coroutine[Any, Any, T]],
 ) -> Callable[ParamP, Coroutine[Any, Any, T]] | Callable[ParamP, T]:
-    """Decorator: Log start and stop into 'decorated.log'"""
+    """Decorator: Log start and stop into 'decorated.log'."""
 
     def setuplogger(funcname: str) -> logging.Logger:
-        """Set up a new Logger for my needs"""
-        thenewlogger: logging.Logger = logging.getLogger(f"logdecorate.{funcname}")
+        """Return a logger with exactly one FileHandler, reuse if present."""
+        logger_to_use: logging.Logger = logging.getLogger(
+            f"logdecorate.{funcname}"
+        )
+        # Bereits eingerichtet? Dann nichts mehr anhängen - das war der Leak.
+        if logger_to_use.handlers:
+            return logger_to_use
+
         the_format: str = "|".join(
             [
                 "%(asctime)s",
-                #            "%(name)s",#name of the logger
-                #            "%(funcName)s",#not working, decorator
-                func.__name__,
-                #            "%(levelname)s",
-                #            "%(processName)s (%(process)d)",
+                funcname,
                 "PID %(process)d",
-                #            "%(threadName)s (%(thread_native)d)",
                 "ThID %(thread_native)d",
                 "%(message)s",
             ]
         )
         logformatter: logging.Formatter = logging.Formatter(the_format)
-        logfilehandler: logging.FileHandler = logging.FileHandler("decorated.log")
+        logfilehandler: logging.FileHandler = logging.FileHandler(
+            "decorated.log", encoding="utf-8"
+        )
         logfilehandler.setFormatter(logformatter)
         logfilehandler.addFilter(thread_native_id_filter)
-        thenewlogger.addHandler(logfilehandler)
-        thenewlogger.setLevel(logging.DEBUG if __debug__ else logging.INFO)
-        return thenewlogger
+        logger_to_use.addHandler(logfilehandler)
+        logger_to_use.setLevel(logging.DEBUG if __debug__ else logging.INFO)
+        logger_to_use.propagate = False  # sonst doppelt im Root-Logger
+        return logger_to_use
 
     def logtiminglines(
         begintimings: os.times_result,
         endtimings: os.times_result,
         theloggertouse: logging.Logger,
     ) -> None:
-        """log details from timings"""
+        """Log details from timings."""
         title_line_format: str = "%11.11s|" * 5 + "%8.8s|"
         info_line_format: str = "%7.2f [s]|" * 5 + "%7.2f%%|"
         timingdiffs: tuple[float, ...] = tuple(
@@ -133,64 +124,54 @@ def logdecorate[T, **ParamP](
         theloggertouse.info(
             info_line_format,
             *timingdiffs,
-            (100 * sum(timingdiffs[:4]) / timingdiffs[4] if timingdiffs[4] else 0),
+            (
+                100 * sum(timingdiffs[:4]) / timingdiffs[4]
+                if timingdiffs[4]
+                else 0
+            ),
         )
 
-    # https://docs.python.org/3/library/logging.html#levels
     thelogger: logging.Logger = setuplogger(func.__name__)
-    thelogger.debug("%s %s %s", type(func), dir(func), func.__annotations__)
-    if istypedcoroutinefunction(func=func):
-        #    if is_coroutine_function(func=func):
-        assert_type(func, Callable[ParamP, Coroutine[Any, Any, T]])
-        # assert isinstance(func, Callable[ParamP, Coroutine[Any, Any, T]])
-        thelogger.debug("%s is a coro: %s", func, reveal_type(func))
-        #        thelogger.info("%s",type(func))
-        #        thelogger.info("%s",dir(func))
-        #        thelogger.info("%s",func.__annotations__)
-        # @wraps(wrapped=func)
 
+    if istypedcoroutinefunction(func=func):
+
+        @wraps(func)
         async def awrapped(*args: ParamP.args, **kwargs: ParamP.kwargs) -> T:
             """Wrapped function for the async case."""
-            # Pre-Execution
             thelogger.debug(msg="LogDecorated ASYNC Start")
             begintimings: os.times_result = os.times()
-            # Execution
-            res: T = await func(*args, **kwargs)
-            # Post-Execution
-            endtimings: os.times_result = os.times()
-            logtiminglines(
-                begintimings=begintimings,
-                endtimings=endtimings,
-                theloggertouse=thelogger,
-            )
+            try:
+                res: T = await func(*args, **kwargs)
+            except BaseException:
+                endtimings: os.times_result = os.times()
+                logtiminglines(begintimings, endtimings, thelogger)
+                thelogger.debug(msg="LogDecorated ASYNC Failed")
+                raise
+            endtimings = os.times()
+            logtiminglines(begintimings, endtimings, thelogger)
             thelogger.debug(msg="LogDecorated ASYNC End")
             return res
 
         return awrapped
-    assert_type(func, Callable[ParamP, T])
-    # assert isinstance(func, Callable[ParamP, T])
-    thelogger.debug(
-        "%s is a synchronous function (no coro): %s", func, reveal_type(func)
-    )
 
-    # @wraps(wrapped=func)
+    @wraps(func)
     def wrapped(*args: ParamP.args, **kwargs: ParamP.kwargs) -> T:
-        """ """
+        """Wrapped function for the sync case."""
         thelogger.debug(msg="LogDecorated Start")
         begintimings: os.times_result = os.times()
-        res: T = func(*args, **kwargs)
-        endtimings: os.times_result = os.times()
-        logtiminglines(
-            begintimings=begintimings,
-            endtimings=endtimings,
-            theloggertouse=thelogger,
-        )
+        try:
+            res: T = func(*args, **kwargs)
+        except BaseException:
+            endtimings: os.times_result = os.times()
+            logtiminglines(begintimings, endtimings, thelogger)
+            thelogger.debug(msg="LogDecorated Failed")
+            raise
+        endtimings = os.times()
+        logtiminglines(begintimings, endtimings, thelogger)
         thelogger.debug(msg="LogDecorated End")
         return res
 
     return wrapped
-
-
 # Good info for timing measurement <https://stackoverflow.com/a/62115793>
 
 

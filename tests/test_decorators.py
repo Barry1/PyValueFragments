@@ -181,7 +181,5 @@ def test_exponentielle_wartezeiten_async() -> None:
     ):
         asyncrun(async_aufgabe())
 
-    übergebene_pausen = [
-        call.args[0] for call in mock_async_sleep.await_args_list
-    ]
+    übergebene_pausen = [call.args[0] for call in mock_async_sleep.await_args_list]
     assert übergebene_pausen == [0.5, 1.0, 2.0]
