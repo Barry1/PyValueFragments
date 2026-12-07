@@ -1,7 +1,9 @@
 #!/usr/bin/env -S poetry run pytest
 """Test functions for helpers module."""
 
+import logging
 import os
+import threading
 
 from valuefragments.helpers import (
     HumanReadAble,
@@ -12,6 +14,7 @@ from valuefragments.helpers import (
     int2bin,
     pi_for_cpu_load,
     stringtovalidfilename,
+    thread_native_id_filter,
 )
 
 # from .decorators import logdecorate

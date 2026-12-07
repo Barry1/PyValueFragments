@@ -66,6 +66,7 @@ def is_coroutine_function[T, **ParamP](
         and func.__code__.co_flags & 0x80 != 0
     )
 
+
 @moduleexport
 def logdecorate[T, **ParamP](
     func: Callable[ParamP, T] | Callable[ParamP, Coroutine[Any, Any, T]],
@@ -74,9 +75,7 @@ def logdecorate[T, **ParamP](
 
     def setuplogger(funcname: str) -> logging.Logger:
         """Return a logger with exactly one FileHandler, reuse if present."""
-        logger_to_use: logging.Logger = logging.getLogger(
-            f"logdecorate.{funcname}"
-        )
+        logger_to_use: logging.Logger = logging.getLogger(f"logdecorate.{funcname}")
         # Bereits eingerichtet? Dann nichts mehr anhängen - das war der Leak.
         if logger_to_use.handlers:
             return logger_to_use
@@ -124,11 +123,7 @@ def logdecorate[T, **ParamP](
         theloggertouse.info(
             info_line_format,
             *timingdiffs,
-            (
-                100 * sum(timingdiffs[:4]) / timingdiffs[4]
-                if timingdiffs[4]
-                else 0
-            ),
+            (100 * sum(timingdiffs[:4]) / timingdiffs[4] if timingdiffs[4] else 0),
         )
 
     thelogger: logging.Logger = setuplogger(func.__name__)
@@ -172,6 +167,8 @@ def logdecorate[T, **ParamP](
         return res
 
     return wrapped
+
+
 # Good info for timing measurement <https://stackoverflow.com/a/62115793>
 
 
