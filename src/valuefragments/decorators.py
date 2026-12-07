@@ -2,26 +2,29 @@
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 import logging
 import os
 import time
+from collections.abc import Callable, Coroutine
 from functools import wraps
 
 # no longer use that from asyncio as deprecated from 3.14
 from inspect import iscoroutinefunction
 from types import FunctionType  # , CoroutineType
+from typing import Any, overload
 
 # typing with the help of
 # <https://mypy.readthedocs.io/en/stable/generics.html#declaring-decorators>
-from .helpers import ic  # pylint: disable=relative-beyond-top-level
-from .helpers import module_exists, print_time_result, thread_native_id_filter
+from .helpers import ic, module_exists, print_time_result, thread_native_id_filter
 from .moduletools import moduleexport
 
 # noinspection PyUnresolvedReferences
-from .valuetyping import Coroutine  # Coroutine,; TypeGuard,
 from .valuetyping import (
     Any,
     Callable,
+    Coroutine,
     Literal,
     NamedTuple,
     TypeIs,
@@ -84,9 +87,7 @@ def logdecorate[T, **ParamP](
 
     def setuplogger(funcname: str) -> logging.Logger:
         """Set up a new Logger for my needs"""
-        thenewlogger: logging.Logger = logging.getLogger(
-            f"logdecorate.{funcname}"
-        )
+        thenewlogger: logging.Logger = logging.getLogger(f"logdecorate.{funcname}")
         the_format: str = "|".join(
             [
                 "%(asctime)s",
@@ -102,9 +103,7 @@ def logdecorate[T, **ParamP](
             ]
         )
         logformatter: logging.Formatter = logging.Formatter(the_format)
-        logfilehandler: logging.FileHandler = logging.FileHandler(
-            "decorated.log"
-        )
+        logfilehandler: logging.FileHandler = logging.FileHandler("decorated.log")
         logfilehandler.setFormatter(logformatter)
         logfilehandler.addFilter(thread_native_id_filter)
         thenewlogger.addHandler(logfilehandler)
@@ -134,11 +133,7 @@ def logdecorate[T, **ParamP](
         theloggertouse.info(
             info_line_format,
             *timingdiffs,
-            (
-                100 * sum(timingdiffs[:4]) / timingdiffs[4]
-                if timingdiffs[4]
-                else 0
-            ),
+            (100 * sum(timingdiffs[:4]) / timingdiffs[4] if timingdiffs[4] else 0),
         )
 
     # https://docs.python.org/3/library/logging.html#levels
@@ -357,16 +352,12 @@ if os.name == "posix":
                 resource.RUSAGE_SELF
             )
             retval: _FunCallResultT = func(*args, **kwargs)
-            selfafter: resource.struct_rusage = resource.getrusage(
-                resource.RUSAGE_SELF
-            )
+            selfafter: resource.struct_rusage = resource.getrusage(resource.RUSAGE_SELF)
             childafter: resource.struct_rusage = resource.getrusage(
                 resource.RUSAGE_CHILDREN
             )
             after: float | Literal[0] = time.monotonic()
-            if all(
-                (childbefore, selfbefore, selfafter, childafter, before, after)
-            ):
+            if all((childbefore, selfbefore, selfafter, childafter, before, after)):
                 print("time function\t", func.__name__)
                 print_time_result(
                     wall=after - before,
@@ -467,9 +458,7 @@ def timing_process_time[**_FunParamP, _FunCallResultT](
     """Measures execution times by time (process)."""
 
     @wraps(func)
-    def wrapped(
-        *args: _FunParamP.args, **kwargs: _FunParamP.kwargs
-    ) -> _FunCallResultT:
+    def wrapped(*args: _FunParamP.args, **kwargs: _FunParamP.kwargs) -> _FunCallResultT:
         """Run with timing."""
         before: float = time.process_time()
         retval: _FunCallResultT = func(*args, **kwargs)
@@ -536,14 +525,6 @@ def memoize[*_ParamTupleTs, _FunCallResultT](
 
     return wrapper
 
-
-import asyncio
-import inspect
-import logging
-import time
-from collections.abc import Callable, Coroutine
-from functools import wraps
-from typing import Any, overload
 
 logger = logging.getLogger(__name__)
 
