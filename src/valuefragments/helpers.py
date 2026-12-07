@@ -35,10 +35,10 @@ from requests import exceptions as requests_exceptions
 from requests import get as requests_get
 
 from .moduletools import moduleexport
+from .valuetyping import Callable  # LastElementT,; OtherElementsT,
 from .valuetyping import (
     IO,
     Any,
-    Callable,  # LastElementT,; OtherElementsT,
     Generator,
     Literal,
     Protocol,
@@ -313,6 +313,7 @@ if module_exists("psutil"):
                     print(theerr)
         else:
             Process().nice(19)
+
 else:
     ic("psutil is not available")
 
@@ -320,8 +321,9 @@ else:
 @moduleexport
 def hashfile(filename: str, chunklen: int = 128 * 2**12) -> str:
     """Return md5 hash for file."""
-    from _hashlib import HASH  # pylint: disable=import-outside-toplevel
     from hashlib import file_digest  # pylint: disable=import-outside-toplevel
+
+    from _hashlib import HASH  # pylint: disable=import-outside-toplevel
 
     with open(filename, "rb") as thefile:
         # nosec  # Compliant
