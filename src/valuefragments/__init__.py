@@ -87,6 +87,7 @@ __all__: list[str] = [
     "probneeds_new",
     "probneeds_rec",
     "recurse_files_in_folder",
+    "retry",
     "run_grouped",
     "setuplogger",
     "timing_process_time",

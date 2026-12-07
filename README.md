@@ -6,7 +6,7 @@ description: Information for Repo-Site on Github
 
 Within this repository, I'll drive the development of my python package valuefragments.
 Maybe someday I'll bring it up
-to a [pypy](http://pypi.org) package.
+to a [PyPI](http://pypi.org) package.
 
 For learning and helping I enabled code checking by CodeFactor.
 Here you can see the actual rating of my code:
