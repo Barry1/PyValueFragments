@@ -1,41 +1,117 @@
+"""Version-unabhaengige Typ-Imports, hybrid mit Zauber.
+
+Zauber, in zwei Teilen:
+
+1. Laufzeit, dynamisch: Jeder Import aus diesem Modul wird
+   an typing_extensions weitergeleitet. typing_extensions
+   faellt selbst auf typing zurueck, wenn der Name dort
+   schon existiert, sonst liefert es einen Backport.
+   Das pflegt jemand anderes fuer jede Python-Version,
+   auch fuer 3.14+ / 3.15+.
+
+2. MYPY, statisch: MYPY fuehrt __getattr__ nicht aus,
+   sieht also dynamisch weitergeleitete Namen nicht.
+   Deswegen stehen alle Namen einmal explizit unter
+   if TYPE_CHECKING: - nur fuer MYPY, wird zur Laufzeit
+   nie ausgefuehrt. Explizite Liste, kein *.
+
+Ergebnis: from valuefragments.valuetyping import Callable
+geht zur Laufzeit UND ist fuer MYPY sichtbar.
+"""
+
 from __future__ import annotations
+from typing import TYPE_CHECKING, TypedDict
+import typing_extensions as _typing_extensions
 
-from typing import IO, TYPE_CHECKING, Any, TypedDict
-
+# Nur fuer MYPY, wird zur Laufzeit nie ausgefuehrt.
+# Explizite Liste, kein * - sonst sieht MYPY die Namen nicht sauber.
+# TYPE_CHECKING selbst steht hier NICHT drin, weil es oben schon
+# aus typing importiert ist - sonst gaebe es eine Redefinition.
 if TYPE_CHECKING:
-    from typing import *  # pyright: ignore[reportWildcardImportFromLibrary]  # noqa: F403
+    from typing_extensions import (
+        IO,
+        Any,
+        BinaryIO,
+        Callable,
+        Coroutine,
+        Generator,
+        Iterable,
+        Literal,
+        LiteralString,
+        NamedTuple,
+        Never,
+        Optional,
+        ParamSpec,
+        Protocol,
+        Self,
+        SupportsAbs,
+        SupportsFloat,
+        TextIO,
+        Type,
+        TypedDict,
+        TypeIs,
+        TypeVar,
+        assert_type,
+        cast,
+        override,
+        reveal_type,
+    )
 
-    from typing_extensions import *  # pyright: ignore[reportWildcardImportFromLibrary]  # noqa: F403
-_typingmodule = __import__("typing")
-_typing_extensionsmodule = __import__("typing_extensions")
+__all__: list[str] = [
+    "IO",
+    "Any",
+    "BinaryIO",
+    "Callable",
+    "Coroutine",
+    "Generator",
+    "Iterable",
+    "KwargsForPrint",
+    "Literal",
+    "LiteralString",
+    "NamedTuple",
+    "Never",
+    "Optional",
+    "ParamSpec",
+    "Protocol",
+    "Self",
+    "SupportsAbs",
+    "SupportsFloat",
+    "TYPE_CHECKING",
+    "TextIO",
+    "Type",
+    "TypeIs",
+    "TypeVar",
+    "TypedDict",
+    "assert_type",
+    "cast",
+    "override",
+    "reveal_type",
+]
 
 
-def _setattr(name: str, value: Any):
-    # 'globals()' bezieht sich hier auf das Modul selbst, simuliert __setattr__ auf Modulebene
-    globals()[name] = value
-
-
-# Idee von grok unten besser?
-# def __getattr__(name: str):
-#    if hasattr(_typingmodule, name):
-#        _setattr(name, getattr(_typingmodule, name))
-#        return getattr(_typingmodule, name)
-#    if hasattr(_typing_extensionsmodule, name):
-#        _setattr(name, getattr(_typing_extensionsmodule, name))
-#        return getattr(_typing_extensionsmodule, name)
-#    raise AttributeError(f"{name!r} ist kein bekanntes Typ‑Alias")
 def __getattr__(name: str):
-    try:
-        val = getattr(_typingmodule, name)
-    except AttributeError:
-        try:
-            val = getattr(_typing_extensionsmodule, name)
-        except AttributeError:
-            raise AttributeError(
-                f"{name!r} ist kein bekanntes Typ‑Alias aus typing oder typing_extensions"
-            ) from None
-    _setattr(name, val)
-    return val
+    """Laufzeit-Zauber: An typing_extensions weiterleiten.
+
+    Wird nur aufgerufen, wenn der Name nicht schon in globals()
+    steht. Beim ersten Zugriff cachen wir ihn in globals(),
+    damit der zweite Zugriff nicht wieder hier durch muss.
+    """
+    if name == "KwargsForPrint":
+        # Gehoert uns selbst, nicht typing_extensions.
+        return KwargsForPrint
+    if name in __all__:
+        # typing_extensions macht selbst den Fallback auf typing.
+        value = getattr(_typing_extensions, name)
+        # Caching: ab jetzt steht der Name in globals(),
+        # __getattr__ wird dafuer nicht mehr aufgerufen.
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    """dir() zeigt die magischen Namen auch an."""
+    return sorted(__all__)
 
 
 class KwargsForPrint(TypedDict, total=False):
@@ -45,18 +121,3 @@ class KwargsForPrint(TypedDict, total=False):
     end: str
     file: IO[str]
     flush: bool
-
-
-def __dir__() -> list[str]:
-    """Ermöglicht dir() auf Modulebene, Umleitung in die Klasse valuetyping und metaklasse metatyping."""
-    # return list({"KwargsForPrint"}.union(dir(_typingmodule)).union(dir(_typing_extensionsmodule)))
-    return sorted(
-        [
-            typingorextended
-            for typingorextended in set(dir(_typingmodule)).union(
-                dir(_typing_extensionsmodule)
-            )
-            if not typingorextended.startswith("_")
-        ]
-        + ["KwargsForPrint"]
-    )
