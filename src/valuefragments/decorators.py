@@ -13,7 +13,7 @@ from functools import wraps
 # no longer use that from asyncio as deprecated from 3.14
 from inspect import iscoroutinefunction
 from types import FunctionType
-from typing import overload, Any
+from typing import Any, overload
 
 # typing with the help of
 # <https://mypy.readthedocs.io/en/stable/generics.html#declaring-decorators>
@@ -33,8 +33,6 @@ from .moduletools import moduleexport
 # GEAENDERT: Doppeltes Any raus - kam aus typing UND valuetyping,
 # das zweite hat das erste nur geshadowt. Jetzt einmal aus typing.
 from .valuetyping import (
-    Callable,
-    Coroutine,
     Literal,
     NamedTuple,
     TypeIs,

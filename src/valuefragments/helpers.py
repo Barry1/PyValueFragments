@@ -161,7 +161,7 @@ def filecache(
 @moduleexport
 def thread_native_id_filter(record: logging_LogRecord) -> bool:
     """Inject thread_native_id into log records for the formatter."""
-    setattr(record, "thread_native", threading.get_native_id())
+    record.thread_native = threading.get_native_id()
     return True
 
 
