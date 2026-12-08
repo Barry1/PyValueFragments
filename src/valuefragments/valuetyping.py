@@ -1,112 +1,68 @@
-"""Version-unabhaengige Typ-Imports, hybrid mit Zauber.
+"""Version-unabhaengige Typ-Imports, hybrid mit Zauber, OHNE Liste.
 
-Zauber, in zwei Teilen:
+Prinzip: Nichts wird hier von Hand gelistet.
+Alles kommt von typing_extensions, automatisch.
 
-1. Laufzeit, dynamisch: Jeder Import aus diesem Modul wird
-   an typing_extensions weitergeleitet. typing_extensions
-   faellt selbst auf typing zurueck, wenn der Name dort
-   schon existiert, sonst liefert es einen Backport.
-   Das pflegt jemand anderes fuer jede Python-Version,
-   auch fuer 3.14+ / 3.15+.
+1. Laufzeit, dynamisch:
+   __all__ wird aus typing_extensions.__all__ gebaut.
+   __getattr__ leitet JEDEN Namen an typing_extensions weiter,
+   der dort existiert. Kein Whitelist-Check, kein manuelles
+   Nachtragen von CapsuleType oder dem naechsten neuen Namen.
 
-2. MYPY, statisch: MYPY fuehrt __getattr__ nicht aus,
-   sieht also dynamisch weitergeleitete Namen nicht.
-   Deswegen stehen alle Namen einmal explizit unter
-   if TYPE_CHECKING: - nur fuer MYPY, wird zur Laufzeit
-   nie ausgefuehrt. Explizite Liste, kein *.
+2. MYPY, statisch:
+   MYPY fuehrt __getattr__ nicht aus. Deswegen steht unter
+   if TYPE_CHECKING: ein Stern-Import aus typing_extensions.
+   MYPY folgt dem Stern und sieht alle Namen, die
+   typing_extensions exportiert - ohne dass wir sie hier
+   einzeln aufschreiben.
 
-Ergebnis: from valuefragments.valuetyping import Callable
-geht zur Laufzeit UND ist fuer MYPY sichtbar.
+Einziger echter Import, der bleibt: TypedDict aus typing,
+weil class KwargsForPrint(TypedDict, ...) die Basisklasse
+zur Laufzeit auswerten muss. Das ist kein Listen-Eintrag,
+das ist die eigene Klasse in dieser Datei.
 """
 
 from __future__ import annotations
-from typing import TYPE_CHECKING, TypedDict
+
 import typing_extensions as _typing_extensions
+from typing import TYPE_CHECKING, TypedDict
 
 # Nur fuer MYPY, wird zur Laufzeit nie ausgefuehrt.
-# Explizite Liste, kein * - sonst sieht MYPY die Namen nicht sauber.
-# TYPE_CHECKING selbst steht hier NICHT drin, weil es oben schon
-# aus typing importiert ist - sonst gaebe es eine Redefinition.
+# Stern-Import ist hier Absicht: MYPY sieht dadurch
+# ALLE Namen aus typing_extensions, ohne dass wir sie
+# einzeln auflisten muessen. Auch CapsuleType, auch
+# alles, was in Zukunft dazukommt.
 if TYPE_CHECKING:
-    from typing_extensions import (
-        IO,
-        Any,
-        BinaryIO,
-        Callable,
-        Coroutine,
-        Generator,
-        Iterable,
-        Literal,
-        LiteralString,
-        NamedTuple,
-        Never,
-        Optional,
-        ParamSpec,
-        Protocol,
-        Self,
-        SupportsAbs,
-        SupportsFloat,
-        TextIO,
-        Type,
-        TypedDict,
-        TypeIs,
-        TypeVar,
-        assert_type,
-        cast,
-        override,
-        reveal_type,
-    )
+    from typing_extensions import *  # noqa: F401,F403
 
-__all__: list[str] = [
-    "IO",
-    "Any",
-    "BinaryIO",
-    "Callable",
-    "Coroutine",
-    "Generator",
-    "Iterable",
-    "KwargsForPrint",
-    "Literal",
-    "LiteralString",
-    "NamedTuple",
-    "Never",
-    "Optional",
-    "ParamSpec",
-    "Protocol",
-    "Self",
-    "SupportsAbs",
-    "SupportsFloat",
-    "TYPE_CHECKING",
-    "TextIO",
-    "Type",
-    "TypeIs",
-    "TypeVar",
-    "TypedDict",
-    "assert_type",
-    "cast",
-    "override",
-    "reveal_type",
-]
+# Kein Hand-Listen mehr. __all__ kommt von typing_extensions,
+# plus unsere eigenen Namen aus dieser Datei.
+__all__: list[str] = sorted(
+    set(_typing_extensions.__all__)
+    | {"KwargsForPrint", "TYPE_CHECKING", "TypedDict"}
+)
 
 
 def __getattr__(name: str):
     """Laufzeit-Zauber: An typing_extensions weiterleiten.
 
-    Wird nur aufgerufen, wenn der Name nicht schon in globals()
-    steht. Beim ersten Zugriff cachen wir ihn in globals(),
-    damit der zweite Zugriff nicht wieder hier durch muss.
+    Kein Whitelist-Check mehr. Wenn typing_extensions den
+    Namen hat, geben wir ihn zurueck. Wenn nicht, gibt es
+    sauber AttributeError / ImportError.
     """
     if name == "KwargsForPrint":
         # Gehoert uns selbst, nicht typing_extensions.
         return KwargsForPrint
-    if name in __all__:
-        # typing_extensions macht selbst den Fallback auf typing.
+    try:
         value = getattr(_typing_extensions, name)
-        # Caching: ab jetzt steht der Name in globals(),
-        # __getattr__ wird dafuer nicht mehr aufgerufen.
-        globals()[name] = value
-        return value
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    except AttributeError:
+        raise AttributeError(
+            f"module {__name__!r} has no attribute {name!r}"
+        ) from None
+    # Caching: ab jetzt steht der Name in globals(),
+    # __getattr__ wird dafuer nicht mehr aufgerufen.
+    globals()[name] = value
+    return value
 
 
 def __dir__() -> list[str]:
@@ -119,5 +75,5 @@ class KwargsForPrint(TypedDict, total=False):
 
     sep: str
     end: str
-    file: IO[str]
+    file: IO[str]  # noqa: F821 - IO kommt aus typing_extensions, siehe TYPE_CHECKING-Stern oben
     flush: bool
