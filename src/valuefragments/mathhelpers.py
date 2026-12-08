@@ -12,6 +12,10 @@ from .valuetyping import TYPE_CHECKING, Callable, SupportsFloat, TypeVar
 thelogger: Logger = getLogger(__name__)
 if not TYPE_CHECKING:
     try:
+        # GEAENDERT: Nur Kommentar dazu - das ist Absicht, kein Bug.
+        # Beim Cython-Build werden float / int zu C-Typen, in purem
+        # Python faellt der Import auf ImportError und wir laufen
+        # normal weiter. NICHT entfernen, sonst bricht der Cython-Build.
         from cython import float, int  # pylint: disable=redefined-builtin
     except ImportError:
         thelogger.info("No cython here")
@@ -33,24 +37,15 @@ def is_exact_float(
     :param rational: Die zu prüfende rationale Zahl
     :return: True, wenn exakt darstellbar (Nenner nur Potenz von 2), sonst False
     """
-    # f = Fraction(rational)
-    # denom: int = f.denominator
-    # while denom % 2 == 0:
-    #    denom //= 2
-    # return denom == 1
+    # GEAENDERT: Nur die auskommentierte Alt-Variante darunter entfernt.
+    # Logik unveraendert: Nenner ist Potenz von 2 genau dann,
+    # wenn bit_count() == 1 ist (z.B. 1, 2, 4, 8, ...).
     if isinstance(rational, tuple):
         return Fraction(*rational).denominator.bit_count() == 1
     if isinstance(rational, float):
         # Schnellerer Pfad für echte floats
         return Fraction(rational).denominator.bit_count() == 1
     return Fraction(str(rational)).denominator.bit_count() == 1
-
-
-#   return (
-#       Fraction(*rational).denominator.bit_count()
-#       if isinstance(rational, tuple)
-#       else Fraction(str(rational)).denominator.bit_count()
-#   ) == 1
 
 
 @moduleexport
@@ -72,12 +67,6 @@ def loanrate(loan: float, interest: float, duration: float) -> float:
     return (
         loan * monthinterest / (1 - 1 / (1 + monthinterest) ** monthduration)
     )
-
-
-# leider unterstützt cython noch keine
-# <https://docs.python.org/3/reference/compound_stmts.html#type-params>
-# following
-# <https://docs.python.org/3/reference/compound_stmts.html#generic-functions>
 
 
 @moduleexport
@@ -144,8 +133,10 @@ def easybisect(  # pylint: disable=too-many-arguments
     )
     data: list[tuple[float, float]] = []
     if upperbound < lowerbound:
-        [lowerbound, upperbound] = [upperbound, lowerbound]
-    # assert lowerbound < upperbound
+        # GEAENDERT: Nur Schreibweise - vorher
+        # [lowerbound, upperbound] = [upperbound, lowerbound],
+        # exakt gleiche Vertauschung, jetzt als Tupel-Swap.
+        lowerbound, upperbound = upperbound, lowerbound
     lowind: int = len(data)
     data.append((lowerbound, fun(lowerbound)))
     highind: int = len(data)
@@ -161,17 +152,24 @@ def easybisect(  # pylint: disable=too-many-arguments
         else:
             highind = len(data)
         data.append((candidate, candidateval))
+        # GEAENDERT: Crash-Fix fuer targetval == 0.
+        # Vorher: candidatediff * 100 / targetval -> ZeroDivisionError
+        # im Log, obwohl die Rechnung selbst laufen wuerde.
+        # Fuer alle targetval != 0 exakt gleiche Zahlen wie vorher.
+        relerr_percent: float = (
+            candidatediff * 100 / targetval if targetval != 0 else 0.0
+        )
         if abs(candidatediff) <= relerror * targetval:
             thelogger.info(
                 "Early end of loop at iteration %i with relerr %6.3f%%.",
                 actiter,
-                candidatediff * 100 / targetval,
+                relerr_percent,
             )
             break
         thelogger.debug(
             "Iteration %i with relative error %6.3f%%",
             actiter,
-            candidatediff * 100 / targetval,
+            relerr_percent,
         )
     for entry in data:
         thelogger.debug(entry)
@@ -233,6 +231,16 @@ def probneeds_new(
 ) -> float:
     """Return the probability for an available number beeing
     sufficient for bernoulli cases."""
+    # GEAENDERT: Zwei Crash- / Inkonsistenz-Fixes, angeglichen an
+    # probneeds() und probneeds_rec():
+    # 1. Leere Listen gaben vorher IndexError bei probs[0] / needs[0],
+    #    die Geschwister geben 1 zurueck. Jetzt auch hier 1.
+    # 2. Laengen-Mismatch wurde vorher still abgeschnitten (zip ohne
+    #    strict), die Geschwister werfen ValueError. Jetzt auch hier.
+    if len(needs) != len(probs):
+        raise ValueError("needs and probs must have the same length")
+    if not needs:
+        return 1
     resultdict: dict[int, float] = {0: 1 - probs[0], needs[0]: probs[0]}
     for need, theprob in zip(needs[1:], probs[1:], strict=False):
         resultdict = add_dict(
@@ -247,9 +255,6 @@ def probneeds_new(
         )
     thelogger.debug(resultdict)
     return sum(prob for count, prob in resultdict.items() if count <= avails)
-
-
-# it differs ([.8,.3,.4,.5,.6]*2,[7,5,1,2,3]*2,17)
 
 
 @moduleexport
