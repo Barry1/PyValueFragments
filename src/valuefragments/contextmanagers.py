@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import os
 import sys
+from io import BytesIO
 from time import monotonic
 from types import TracebackType
 
+# GEAENDERT: BytesIO dazu - braucht NoOutput fuer seinen _buffer.
+# ic bleibt bewusst drin - wie bei decorators.py: Ersetzen durch
+# logger waere anderes Ausgabe-Verhalten.
 from .helpers import closeifrunningloky, ic, print_time_result
 from .valuetyping import BinaryIO, Iterable, Literal, Optional, TextIO, Type
 
@@ -19,9 +23,18 @@ __all__: list[str] = []
 class NoOutput(TextIO):
     """Contextmanager to suppress any output (stderr and stdout)."""
 
-    __slots__: tuple[str, str] = ("stdout", "stderr")
+    # GEAENDERT: "_buffer" dazu - vorher fehlte der Speicher dafuer,
+    # deshalb musste buffer sich selbst aufrufen.
+    __slots__: tuple[str, str, str] = ("stdout", "stderr", "_buffer")
     stdout: TextIO
     stderr: TextIO
+    _buffer: BinaryIO
+
+    def __init__(self) -> None:
+        """Prepare a dummy binary buffer once, not on every access."""
+        # GEAENDERT: Neu - vorher gab es kein __init__,
+        # buffer konnte also nirgends gespeichert werden.
+        self._buffer = BytesIO()
 
     def __enter__(self: NoOutput) -> NoOutput:
         """Enter/start context. Save and replace Streams."""
@@ -40,6 +53,13 @@ class NoOutput(TextIO):
         """Exit the context. Restore Streams."""
         sys.stderr = self.stderr
         sys.stdout = self.stdout
+        # GEAENDERT: Neu - Buffer leeren, sonst waechst er ewig,
+        # wenn doch mal jemand in .buffer schreibt.
+        try:
+            self._buffer.seek(0)
+            self._buffer.truncate(0)
+        except ValueError:
+            pass
 
     def write(self: NoOutput, _s: str, /) -> int:  # pylint: disable=invalid-name,unused-argument
         """Write method: Needed but does nothing."""
@@ -51,17 +71,22 @@ class NoOutput(TextIO):
     @property
     def buffer(self: NoOutput) -> BinaryIO:
         """Buffer: Needed but does nothing."""
-        return self.buffer
+        # GEAENDERT: DER FIX - vorher: return self.buffer -> RecursionError
+        # Jetzt: gespeicherter BytesIO, der alles schluckt.
+        return self._buffer
 
     @property
     def encoding(self: NoOutput) -> str:
         """Encoding: Needed but does nothing."""
-        return ""
+        # GEAENDERT: vorher "" - "" ist kein valides Encoding.
+        return "utf-8"
 
     # noinspection PyPropertyDefinition
     @property
     def errors(self: NoOutput) -> Optional[str]:
         """Errors: Needed but does nothing."""
+        # GEAENDERT: vorher implizit None ohne return - jetzt explizit.
+        return None
 
     @property
     def line_buffering(self: NoOutput) -> int:
@@ -72,6 +97,8 @@ class NoOutput(TextIO):
     @property
     def newlines(self: NoOutput) -> None:
         """Newlines: Needed but does nothing."""
+        # GEAENDERT: vorher implizit None ohne return - jetzt explizit.
+        return None
 
     def __iter__(self: NoOutput) -> NoOutput:
         """Only needed for mypy."""
@@ -83,7 +110,12 @@ class NoOutput(TextIO):
 
     def close(self: NoOutput) -> None:
         """Only needed for mypy."""
-        # pass
+        # GEAENDERT: vorher nur # pass - jetzt Buffer sauber schliessen,
+        # aber sys.stdout / sys.stderr NICHT anfassen, die gehoeren uns nicht.
+        try:
+            self._buffer.close()
+        except ValueError:
+            pass
 
     def fileno(self: NoOutput) -> int:
         """Only needed for mypy."""
@@ -182,13 +214,18 @@ class LinuxTimeCM:
                 - self.before.children_system,
             )
         ic("Ended to run with Timing -> __exit__")
-        return True
+        # GEAENDERT: BEWUSSTE VERHALTENSAENDERUNG - vorher return True.
+        # True in __exit__ heisst: Exception schlucken. Jetzt False:
+        # Exception wird weitergegeben, Timing wird trotzdem gedruckt.
+        # Wenn du das alte Verhalten doch willst: hier wieder True.
+        return False
 
 
 try:
     import resource
 
-    # resource = __import__("resource")
+    # GEAENDERT: nur der tote Kommentar
+    # "# resource = __import__(...)" entfernt.
 except ImportError:
     ic("resource is not available")
 else:
@@ -262,7 +299,9 @@ else:
                     - self.childbefore.ru_stime,
                 )
             ic("Ended to run with Timing -> __exit__")
-            return True
+            # GEAENDERT: BEWUSSTE VERHALTENSAENDERUNG - vorher return True,
+            # siehe LinuxTimeCM oben.
+            return False
 
 
 class TimingCM:
@@ -308,11 +347,16 @@ class TimingCM:
             e - a
             for (a, e) in zip(self.starttimes, self.endtimes, strict=False)
         ]
+        # GEAENDERT: Crash-Fix - vorher ZeroDivisionError, wenn der Block
+        # so schnell war, dass timedelta[4] == 0 ist.
+        load = sum(timedelta[:4]) / timedelta[4] * 100 if timedelta[4] else 0.0
         print(
             f"{timedelta[0] + timedelta[2]:8.2f} [s] User",
             f"{timedelta[1] + timedelta[3]:8.2f} [s] System",
             f"{timedelta[4]:8.2f} [s] Wall",
-            f"{sum(timedelta[:4]) / timedelta[4] * 100:8.2f} [%] Load",
+            f"{load:8.2f} [%] Load",
         )
         ic("Ended to run with Timing -> __exit__")
-        return True
+        # GEAENDERT: BEWUSSTE VERHALTENSAENDERUNG - vorher return True,
+        # siehe LinuxTimeCM oben.
+        return False
