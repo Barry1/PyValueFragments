@@ -24,8 +24,9 @@ das ist die eigene Klasse in dieser Datei.
 
 from __future__ import annotations
 
-import typing_extensions as _typing_extensions
 from typing import TYPE_CHECKING, TypedDict
+
+import typing_extensions as _typing_extensions
 
 # Nur fuer MYPY, wird zur Laufzeit nie ausgefuehrt.
 # Stern-Import ist hier Absicht: MYPY sieht dadurch
@@ -33,6 +34,8 @@ from typing import TYPE_CHECKING, TypedDict
 # einzeln auflisten muessen. Auch CapsuleType, auch
 # alles, was in Zukunft dazukommt.
 if TYPE_CHECKING:
+    from typing import IO
+
     from typing_extensions import *  # noqa: F401,F403
 
 # Kein Hand-Listen mehr. __all__ kommt von typing_extensions,
@@ -40,7 +43,7 @@ if TYPE_CHECKING:
 __all__: list[str] = sorted(
     set(_typing_extensions.__all__)
     | {"KwargsForPrint", "TYPE_CHECKING", "TypedDict"}
-)
+)  # type: ignore
 
 
 def __getattr__(name: str):
