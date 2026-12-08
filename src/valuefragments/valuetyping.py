@@ -15,7 +15,7 @@ def _setattr(name: str, value: Any):
     globals()[name] = value
 
 
-### Idee von grok unten besser?
+# Idee von grok unten besser?
 # def __getattr__(name: str):
 #    if hasattr(_typingmodule, name):
 #        _setattr(name, getattr(_typingmodule, name))

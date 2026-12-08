@@ -1,4 +1,4 @@
-"""module holding decorators."""
+"""Module holding decorators."""
 
 from __future__ import annotations
 
@@ -12,31 +12,37 @@ from functools import wraps
 
 # no longer use that from asyncio as deprecated from 3.14
 from inspect import iscoroutinefunction
-from types import FunctionType  # , CoroutineType
-from typing import Any, overload
+from types import FunctionType
+from typing import overload, Any
 
 # typing with the help of
 # <https://mypy.readthedocs.io/en/stable/generics.html#declaring-decorators>
-from .helpers import ic, module_exists, print_time_result, thread_native_id_filter
+# GEAENDERT: ic bleibt bewusst drin - decorators nutzt es unten
+# fuer "psutil is not available". Ersetzen durch logger waere
+# anderes Ausgabe-Verhalten.
+from .helpers import (
+    ic,
+    module_exists,
+    print_time_result,
+    thread_native_id_filter,
+)
 from .moduletools import moduleexport
 
 # noinspection PyUnresolvedReferences
+# GEAENDERT: assert_type, reveal_type raus - nur importiert, nie benutzt.
+# GEAENDERT: Doppeltes Any raus - kam aus typing UND valuetyping,
+# das zweite hat das erste nur geshadowt. Jetzt einmal aus typing.
 from .valuetyping import (
-    Any,
     Callable,
     Coroutine,
     Literal,
     NamedTuple,
     TypeIs,
-    assert_type,
     cast,
-    reveal_type,
 )
 
-# from types import CoroutineType
 # https://docs.python.org/3/reference/compound_stmts.html#type-params
 # This shows, how to use type params in functions and classes.
-
 
 # https://docs.python.org/3.10/library/typing.html#typing.ParamSpec
 # Maybe different if async or not
@@ -75,8 +81,10 @@ def logdecorate[T, **ParamP](
 
     def setuplogger(funcname: str) -> logging.Logger:
         """Return a logger with exactly one FileHandler, reuse if present."""
-        logger_to_use: logging.Logger = logging.getLogger(f"logdecorate.{funcname}")
-        # Bereits eingerichtet? Dann nichts mehr anhängen - das war der Leak.
+        logger_to_use: logging.Logger = logging.getLogger(
+            f"logdecorate.{funcname}"
+        )
+        # Bereits eingerichtet? Dann nichts mehr anhaengen - das war der Leak.
         if logger_to_use.handlers:
             return logger_to_use
 
@@ -123,7 +131,11 @@ def logdecorate[T, **ParamP](
         theloggertouse.info(
             info_line_format,
             *timingdiffs,
-            (100 * sum(timingdiffs[:4]) / timingdiffs[4] if timingdiffs[4] else 0),
+            (
+                100 * sum(timingdiffs[:4]) / timingdiffs[4]
+                if timingdiffs[4]
+                else 0
+            ),
         )
 
     thelogger: logging.Logger = setuplogger(func.__name__)
@@ -191,7 +203,9 @@ def timing_wall[**_FunParamP, _FunCallResultT](
             print(func.__name__, float(after) - before)
         return retval
 
-    return wrapped  # cast(FunctionTypeVar, wrapped)
+    # GEAENDERT: nur das auskommentierte "# cast(...)" dahinter entfernt,
+    # Logik unveraendert.
+    return wrapped
 
 
 def calcdiffs(
@@ -330,12 +344,16 @@ if os.name == "posix":
                 resource.RUSAGE_SELF
             )
             retval: _FunCallResultT = func(*args, **kwargs)
-            selfafter: resource.struct_rusage = resource.getrusage(resource.RUSAGE_SELF)
+            selfafter: resource.struct_rusage = resource.getrusage(
+                resource.RUSAGE_SELF
+            )
             childafter: resource.struct_rusage = resource.getrusage(
                 resource.RUSAGE_CHILDREN
             )
             after: float | Literal[0] = time.monotonic()
-            if all((childbefore, selfbefore, selfafter, childafter, before, after)):
+            if all(
+                (childbefore, selfbefore, selfafter, childafter, before, after)
+            ):
                 print("time function\t", func.__name__)
                 print_time_result(
                     wall=after - before,
@@ -402,9 +420,12 @@ if module_exists("psutil"):
             print(func.__name__, delta, sum(delta))
             return retval
 
-        return wrapped  # cast(FunctionTypeVar, wrapped)
+        # GEAENDERT: nur das auskommentierte "# cast(...)" entfernt.
+        return wrapped
 
 else:
+    # Bewusst unveraendert gelassen: ic() statt logger, damit
+    # Ausgabe-Verhalten exakt gleich bleibt.
     ic("psutil is not available")
 
 
@@ -426,7 +447,8 @@ def timing_thread_time[**_FunParamP, _FunCallResultT](
         print(func.__name__, after - before)
         return retval
 
-    return wrapped  # cast(FunctionTypeVar, wrapped)
+    # GEAENDERT: nur das auskommentierte "# cast(...)" entfernt.
+    return wrapped
 
 
 @moduleexport
@@ -436,7 +458,9 @@ def timing_process_time[**_FunParamP, _FunCallResultT](
     """Measures execution times by time (process)."""
 
     @wraps(func)
-    def wrapped(*args: _FunParamP.args, **kwargs: _FunParamP.kwargs) -> _FunCallResultT:
+    def wrapped(
+        *args: _FunParamP.args, **kwargs: _FunParamP.kwargs
+    ) -> _FunCallResultT:
         """Run with timing."""
         before: float = time.process_time()
         retval: _FunCallResultT = func(*args, **kwargs)
@@ -444,7 +468,8 @@ def timing_process_time[**_FunParamP, _FunCallResultT](
         print(func.__name__, after - before)
         return retval
 
-    return wrapped  # cast(FunctionTypeVar, wrapped)
+    # GEAENDERT: nur das auskommentierte "# cast(...)" entfernt.
+    return wrapped
 
 
 @moduleexport
@@ -485,14 +510,16 @@ class LazyProperty[InstanceObjectT, _FunCallResultT](property):
 def memoize[*_ParamTupleTs, _FunCallResultT](
     func: Callable[[*_ParamTupleTs], _FunCallResultT],
 ) -> Callable[[*_ParamTupleTs], _FunCallResultT]:
-    """decorater for caching calls
+    """Decorator for caching calls.
     thanks to
     <https://towardsdatascience.com/python-decorators-for-data-science-6913f717669a#879f>
     <https://towardsdatascience.com/12-python-decorators-to-take-your-code-to-the-next-level-a910a1ab3e99>
     """
     cache: dict[tuple[*_ParamTupleTs], _FunCallResultT] = {}
 
-    # @wraps(func)
+    # Bewusst UNVERAENDERT: kein @wraps, kein **kwargs.
+    # Das waere eine Verhaltensänderung, kein Cleanup.
+    # Siehe Anmerkung oben.
     def wrapper(*args: *_ParamTupleTs) -> _FunCallResultT:
         """ """
         if args in cache:
@@ -606,7 +633,6 @@ class _RetryDecorator:
                             self.max_versuche,
                         )
                         raise
-
                     pause = self._berechne_wartezeit(versuch)
                     logger.warning(
                         "[%s] Versuch %d/%d fehlgeschlagen (%s). Warte %.2fs...",
@@ -625,6 +651,8 @@ class _RetryDecorator:
 
 
 # Overload 1: Dekoration ohne Klammern für async-Funktionen (@retry)
+
+
 @overload
 def retry[**P, R](
     func: Callable[P, Coroutine[Any, Any, R]],
@@ -632,11 +660,15 @@ def retry[**P, R](
 
 
 # Overload 2: Dekoration ohne Klammern für sync-Funktionen (@retry)
+
+
 @overload
 def retry[**P, R](func: Callable[P, R]) -> Callable[P, R]: ...
 
 
 # Overload 3: Dekoration mit Parametern (@retry(max_versuche=...))
+
+
 @overload
 def retry(
     func: None = None,
