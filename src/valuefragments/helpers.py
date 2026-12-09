@@ -185,9 +185,7 @@ def pi_for_cpu_load(
         n_all += 1
         if _x**2 + _y**2 < 1:
             n_in += 1
-    if n_all == 0:
-        return 0.0
-    return 4 * n_in / n_all
+    return 0.0 if n_all == 0 else 4 * n_in / n_all
 
 
 @moduleexport
@@ -274,7 +272,7 @@ def closeifrunningloky() -> None:
     try:
         # pylint: disable=import-outside-toplevel
         from joblib.externals.loky import get_reusable_executor  # type: ignore
-    except (ModuleNotFoundError, ImportError):
+    except ImportError:
         pass
     else:
         get_reusable_executor().shutdown()
@@ -372,10 +370,10 @@ def hashfile(filename: str, chunklen: int = 128 * 2**12) -> str:
     file_hash = hashlib_md5()
     with open(filename, "rb") as thefile:
         while True:
-            chunk = thefile.read(chunklen)
-            if not chunk:
+            if chunk := thefile.read(chunklen):
+                file_hash.update(chunk)
+            else:
                 break
-            file_hash.update(chunk)
     # deepcode ignore InsecureHash: for file identification
     return file_hash.hexdigest()
 
