@@ -711,8 +711,4 @@ def retry(
     )
 
     # Wurde @retry ohne Klammern aufgerufen, ist func bereits gesetzt -> sofort dekorieren
-    if func is not None:
-        return decorator(func)
-
-    # Bei @retry(...) wird die konfigurierte Decorator-Instanz zurückgegeben
-    return decorator
+    return decorator(func) if func is not None else decorator
