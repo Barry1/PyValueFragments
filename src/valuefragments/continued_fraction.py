@@ -64,7 +64,7 @@ def continued_fraction_interval(
     # Hier ist der Wert nicht exakt, oder es war 0 als Eingabe.
     # 0 ist exakt, braucht aber trotzdem sein [0] als Ergebnis.
     if residuum == 0:
-        return result if result else [0]
+        return result or [0]
     result.append((floor(residuum), ceil(residuum)))
     return result
 
